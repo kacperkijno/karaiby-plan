@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Karaiby i Kolumbia 2026</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0F262B">
+<style>
+  :root {
+    --paper:#EDF2F1; --surface:#FFFFFF; --ink:#0F262B; --soft:#4A656C;
+    --line:#D2DEDC; --brine:#B93C63; --sea:#0D6A74;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --paper:#08181C; --surface:#0F272C; --ink:#DEEAE9; --soft:#9AB3B7;
+            --line:#1E3C43; --brine:#F08BAB; --sea:#5CBCC1; }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font-family: ui-serif, Georgia, "Times New Roman", serif;
+    display: grid; place-items: center; padding: 1.5rem;
+    -webkit-tap-highlight-color: transparent;
+  }
+  main { width: 100%; max-width: 23rem; }
+  .kick {
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    font-size: .64rem; letter-spacing: .18em; text-transform: uppercase;
+    color: var(--brine); margin: 0 0 .7rem;
+  }
+  h1 {
+    font-family: ui-sans-serif, "Helvetica Neue", Arial, sans-serif;
+    font-size: 1.9rem; line-height: 1.05; letter-spacing: -.02em;
+    margin: 0 0 .5rem; font-weight: 800;
+  }
+  p.sub { margin: 0 0 1.6rem; color: var(--soft); font-size: .93rem; line-height: 1.5; }
+  label {
+    display: block; font-family: ui-monospace, Menlo, monospace;
+    font-size: .62rem; letter-spacing: .12em; text-transform: uppercase;
+    color: var(--soft); margin-bottom: .4rem;
+  }
+  input {
+    width: 100%; font: inherit; font-size: 1.05rem; padding: .7rem .8rem;
+    background: var(--surface); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 0;
+    font-family: ui-monospace, Menlo, monospace; letter-spacing: .04em;
+  }
+  input:focus { outline: 2px solid var(--brine); outline-offset: 1px; }
+  button {
+    width: 100%; margin-top: .7rem; padding: .8rem;
+    font-family: ui-monospace, Menlo, monospace; font-size: .72rem;
+    letter-spacing: .12em; text-transform: uppercase; font-weight: 600;
+    background: var(--ink); color: var(--paper);
+    border: 1px solid var(--ink); cursor: pointer;
+  }
+  button:disabled { opacity: .55; cursor: default; }
+  .msg { margin-top: .9rem; font-size: .87rem; min-height: 1.3rem; line-height: 1.45; }
+  .msg.err { color: var(--brine); }
+  .msg.work { color: var(--sea); }
+  .foot {
+    margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--line);
+    font-family: ui-monospace, Menlo, monospace; font-size: .66rem;
+    color: var(--soft); line-height: 1.7;
+  }
+</style>
+</head>
+<body>
+<main>
+  <p class="kick">29.08 – 20.09.2026</p>
+  <h1>Karaiby i&nbsp;Kolumbia</h1>
+  <p class="sub">Plan podróży jest zaszyfrowany. Podaj hasło, żeby go otworzyć.</p>
+
+  <form id="f" autocomplete="on">
+    <label for="pw">Hasło</label>
+    <input id="pw" name="password" type="password" autocomplete="current-password"
+           spellcheck="false" autocapitalize="none" placeholder="xxxxx-xxxxx-xxxxx-xxxxx">
+    <button type="submit" id="go">Otwórz plan</button>
+  </form>
+  <p class="msg" id="msg" role="status" aria-live="polite"></p>
+
+  <p class="foot">
+    Treść jest zaszyfrowana AES-256 po stronie przeglądarki.<br>
+    Bez hasła plik to bezużyteczny szum — także dla nas.
+  </p>
+</main>
+
+<script>
+(function () {
+  var ITER = 310000;
+  var msg = document.getElementById('msg');
+  var btn = document.getElementById('go');
+  var input = document.getElementById('pw');
+  var cached = null;
+
+  function say(text, cls) {
+    msg.textContent = text;
+    msg.className = 'msg' + (cls ? ' ' + cls : '');
+  }
+
+  async function getPayload() {
+    if (cached) return cached;
+    say('Pobieram plan (2,6 MB)…', 'work');
+    var res = await fetch('plan.bin', { cache: 'force-cache' });
+    if (!res.ok) throw new Error('Nie udało się pobrać pliku.');
+    cached = new Uint8Array(await res.arrayBuffer());
+    return cached;
+  }
+
+  function equal(a, b) {
+    if (a.length !== b.length) return false;
+    var d = 0;
+    for (var i = 0; i < a.length; i++) d |= a[i] ^ b[i];
+    return d === 0;
+  }
+
+  document.getElementById('f').addEventListener('submit', async function (e) {
+    e.preventDefault();
+    var pass = input.value.trim();
+    if (!pass) { say('Wpisz hasło.', 'err'); return; }
+    btn.disabled = true;
+
+    try {
+      var data = await getPayload();
+      var salt = data.slice(0, 16);
+      var iv   = data.slice(16, 32);
+      var mac  = data.slice(32, 64);
+      var ct   = data.slice(64);
+
+      say('Odszyfrowuję…', 'work');
+      await new Promise(function (r) { setTimeout(r, 30); });
+
+      var base = await crypto.subtle.importKey(
+        'raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']);
+      var bits = new Uint8Array(await crypto.subtle.deriveBits(
+        { name: 'PBKDF2', salt: salt, iterations: ITER, hash: 'SHA-256' }, base, 512));
+
+      var aesKey = bits.slice(0, 32);
+      var macKey = bits.slice(32, 64);
+
+      var hk = await crypto.subtle.importKey(
+        'raw', macKey, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+      var macIn = new Uint8Array(iv.length + ct.length);
+      macIn.set(iv, 0);
+      macIn.set(ct, iv.length);
+      var check = new Uint8Array(await crypto.subtle.sign('HMAC', hk, macIn));
+
+      if (!equal(check, mac)) {
+        say('Nieprawidłowe hasło.', 'err');
+        btn.disabled = false;
+        input.select();
+        return;
+      }
+
+      var ak = await crypto.subtle.importKey('raw', aesKey, { name: 'AES-CBC' }, false, ['decrypt']);
+      var plain = await crypto.subtle.decrypt({ name: 'AES-CBC', iv: iv }, ak, ct);
+      var html = new TextDecoder('utf-8').decode(plain);
+
+      try { sessionStorage.setItem('karaiby-ok', '1'); } catch (err) {}
+      document.open();
+      document.write(html);
+      document.close();
+    } catch (err) {
+      say('Coś poszło nie tak: ' + err.message, 'err');
+      btn.disabled = false;
+    }
+  });
+
+  input.focus();
+})();
+</script>
+</body>
+</html>
